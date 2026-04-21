@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>자리배치도</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background: #f3f4f6;
+      color: #222;
+    }
+    .page {
+      max-width: 1400px;
+      margin: 24px auto;
+      padding: 24px;
+    }
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary { background: #2563eb; color: white; }
+    .secondary { background: #e5e7eb; color: #111827; }
+    .hint {
+      font-size: 14px;
+      color: #4b5563;
+    }
+
+    .board {
+      position: relative;
+      min-height: 760px;
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 18px;
+      padding: 36px 24px 80px;
+      overflow: auto;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+    }
+
+    .rear-window {
+      position: absolute;
+      top: 20px;
+      right: 90px;
+      font-size: 28px;
+      font-style: italic;
+    }
+
+    .anonymous-label {
+      position: absolute;
+      top: 70px;
+      left: 70px;
+      background: #d10f7a;
+      color: white;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 4px 4px 0 0;
+    }
+
+    .mini-pair {
+      position: absolute;
+      top: 98px;
+      left: 70px;
+      display: grid;
+      grid-template-columns: 120px 120px;
+      gap: 0;
+      border: 1px solid #d2c59a;
+      border-bottom: none;
+    }
+
+    .front-screen {
+      position: absolute;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 30px;
+      font-style: italic;
+    }
+
+    .teacher {
+      position: absolute;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 110px;
+      text-align: center;
+      background: #a9b8d7;
+      border: 1px solid #6b7280;
+      padding: 6px 0;
+      font-weight: 700;
+    }
+
+    .zone-row {
+      display: grid;
+      grid-template-columns: 1fr 2.1fr 1.1fr;
+      gap: 60px;
+      align-items: start;
+      margin-top: 90px;
+      padding: 0 40px;
+    }
+
+    .zone { min-width: 0; }
+
+    .stack,
+    .pair-grid,
+    .triple-grid {
+      display: grid;
+      gap: 0;
+    }
+
+    .stack { grid-template-columns: 1fr; }
+    .pair-grid { grid-template-columns: repeat(2, 120px); }
+    .triple-grid { grid-template-columns: repeat(3, 120px); }
+
+    .seat {
+      width: 120px;
+      height: 44px;
+      border: 1px solid #d2c59a;
+      background: #efe5bf;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      user-select: none;
+      cursor: grab;
+    }
+
+    .seat.dragging {
+      opacity: 0.45;
+      cursor: grabbing;
+    }
+
+    .seat.over {
+      outline: 3px dashed #2563eb;
+      outline-offset: -4px;
+    }
+
+    .empty {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .zone-title {
+      font-size: 13px;
+      color: #6b7280;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    @media (max-width: 1200px) {
+      .zone-row {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        padding: 0 8px 120px;
+      }
+      .rear-window {
+        right: 24px;
+      }
+      .front-screen,
+      .teacher {
+        left: auto;
+        right: 30px;
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="toolbar">
+      <button class="primary" id="shuffleBtn">랜덤 셔플</button>
+      <button class="secondary" id="resetBtn">원래 배치로</button>
+      <span class="hint">이름 카드를 드래그해서 수동으로 자리도 바꿀 수 있음</span>
+    </div>
+
+    <div class="board">
+      <div class="rear-window">뒤쪽 유리창</div>
+
+      <div class="anonymous-label">익명의 평균</div>
+      <div class="mini-pair" id="miniPair"></div>
+
+      <div class="zone-row">
+        <div class="zone">
+          <div class="zone-title">왼쪽 구역</div>
+          <div class="stack" id="leftBlock"></div>
+        </div>
+
+        <div class="zone">
+          <div class="zone-title">가운데 구역</div>
+          <div class="triple-grid" id="centerBlock"></div>
+        </div>
+
+        <div class="zone">
+          <div class="zone-title">오른쪽 구역</div>
+          <div class="pair-grid" id="rightBlock"></div>
+        </div>
+      </div>
+
+      <div class="front-screen">앞쪽 스크린</div>
+      <div class="teacher">강사</div>
+    </div>
+  </div>
+
+  <script>
+    const originalLayout = {
+      miniPair: ["조윤", "조은결", "권태현", "김성호"],
+      leftBlock: ["한혜경", "유지산", "", "", "", ""],
+      centerBlock: [
+        "이춘우", "최준호", "이서우",
+        "김민정", "박지우", "박은빈",
+        "진미경", "박상우", "조용민",
+        "김민정", "이종혁", "김유선",
+        "", "심정호", "이태경",
+        "", "", ""
+      ],
+      rightBlock: [
+        "황동건", "이상옥",
+        "원가희", "신혜진",
+        "김선희", "한은태",
+        "박초롱", "박준하",
+        "채란", "이민지"
+      ]
+    };
+
+    const shapeConfig = {
+      miniPair: { cols: 2 },
+      leftBlock: { cols: 1 },
+      centerBlock: { cols: 3 },
+      rightBlock: { cols: 2 }
+    };
+
+    function seatHTML(name) {
+      if (!name) {
+        return '<div class="seat empty"></div>';
+      }
+      return `<div class="seat" draggable="true">${name}</div>`;
+    }
+
+    function renderSection(id, data) {
+      const el = document.getElementById(id);
+      el.innerHTML = data.map(seatHTML).join('');
+      bindDragEvents();
+    }
+
+    function renderAll(layout) {
+      renderSection('miniPair', layout.miniPair);
+      renderSection('leftBlock', layout.leftBlock);
+      renderSection('centerBlock', layout.centerBlock);
+      renderSection('rightBlock', layout.rightBlock);
+    }
+
+    function deepCopy(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function shuffleKeepStructure() {
+      const allNames = [
+        ...currentLayout.miniPair,
+        ...currentLayout.leftBlock,
+        ...currentLayout.centerBlock,
+        ...currentLayout.rightBlock
+      ].filter(Boolean);
+
+      const shuffled = shuffleArray(allNames);
+      let index = 0;
+
+      const nextName = () => shuffled[index++];
+
+      for (const key of Object.keys(currentLayout)) {
+        currentLayout[key] = currentLayout[key].map(v => v ? nextName() : "");
+      }
+
+      renderAll(currentLayout);
+    }
+
+    let currentLayout = deepCopy(originalLayout);
+    renderAll(currentLayout);
+
+    document.getElementById('shuffleBtn').addEventListener('click', shuffleKeepStructure);
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      currentLayout = deepCopy(originalLayout);
+      renderAll(currentLayout);
+    });
+
+    let dragged = null;
+
+    function bindDragEvents() {
+      const seats = document.querySelectorAll('.seat:not(.empty)');
+
+      seats.forEach(seat => {
+        seat.addEventListener('dragstart', e => {
+          dragged = seat;
+          seat.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+
+        seat.addEventListener('dragend', () => {
+          seat.classList.remove('dragging');
+          seat.classList.remove('over');
+          document.querySelectorAll('.seat').forEach(s => s.classList.remove('over'));
+          dragged = null;
+          syncLayoutFromDOM();
+        });
+
+        seat.addEventListener('dragover', e => {
+          e.preventDefault();
+        });
+
+        seat.addEventListener('dragenter', e => {
+          e.preventDefault();
+          if (seat !== dragged) seat.classList.add('over');
+        });
+
+        seat.addEventListener('dragleave', () => {
+          seat.classList.remove('over');
+        });
+
+        seat.addEventListener('drop', e => {
+          e.preventDefault();
+          if (!dragged || dragged === seat) return;
+
+          const temp = seat.textContent;
+          seat.textContent = dragged.textContent;
+          dragged.textContent = temp;
+          seat.classList.remove('over');
+          syncLayoutFromDOM();
+        });
+      });
+    }
+
+    function syncLayoutFromDOM() {
+      currentLayout.miniPair = [...document.querySelectorAll('#miniPair .seat')].map(el => el.classList.contains('empty') ? '' : el.textContent.trim());
+      currentLayout.leftBlock = [...document.querySelectorAll('#leftBlock .seat')].map(el => el.classList.contains('empty') ? '' : el.textContent.trim());
+      currentLayout.centerBlock = [...document.querySelectorAll('#centerBlock .seat')].map(el => el.classList.contains('empty') ? '' : el.textContent.trim());
+      currentLayout.rightBlock = [...document.querySelectorAll('#rightBlock .seat')].map(el => el.classList.contains('empty') ? '' : el.textContent.trim());
+    }
+  </script>
+</body>
+</html>
